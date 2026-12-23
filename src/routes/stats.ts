@@ -2,9 +2,11 @@ import { Router } from "express"
 import { ObjectId, type Document } from "mongodb"
 import { z } from "zod"
 import { collection } from "../config/db.js"
-import { verifyCustomer, verifyManager, verifyToken } from "../middleware/auth.js"
+import { verifyAdmin, verifyCustomer, verifyManager, verifyToken } from "../middleware/auth.js"
 import { parse } from "../utils/validate.js"
 import { BOOKING_STATUSES, EVENT_TYPES } from "../types/booking.js"
+import { ROLES } from "../types/auth.js"
+import { TRANSACTION_STATUSES } from "../types/payment.js"
 import { countsBy, fillMonths, monthKey, monthsBack, round1, startOfToday } from "../services/stats.js"
 
 export const statsRouter = Router()
@@ -226,5 +228,248 @@ statsRouter.get("/manager", verifyManager, async (req, res) => {
     topPackages: r.topPackages.map(({ _id, ...pkg }: Document) => ({ packageId: _id, ...pkg })),
     upcoming: r.upcoming,
     recentRequests: r.recentRequests,
+  })
+})
+
+statsRouter.get("/admin", verifyAdmin, async (req, res) => {
+  const { months } = parse(monthsQuery, req.query)
+  const since = monthsBack(months)
+  const live = { status: { $nin: ["Rejected", "Cancelled"] } }
+
+  const [[users], [packages], categoryCount, [bookings], [payments]] = await Promise.all([
+    (await collection("user"))
+      .aggregate([
+        {
+          $facet: {
+            byRole: [{ $group: { _id: "$role", count: { $sum: 1 } } }],
+            inactive: [{ $match: { isActive: false } }, { $count: "count" }],
+            monthly: [
+              { $match: { createdAt: { $gte: since } } },
+              {
+                $group: {
+                  _id: monthKey("$createdAt"),
+                  signups: { $sum: 1 },
+                  customers: { $sum: { $cond: [{ $eq: ["$role", "Customer"] }, 1, 0] } },
+                },
+              },
+            ],
+          },
+        },
+      ])
+      .toArray(),
+    (await collection("packages"))
+      .aggregate([
+        {
+          $group: {
+            _id: null,
+            total: { $sum: { $cond: ["$isArchived", 0, 1] } },
+            listed: {
+              $sum: {
+                $cond: [{ $and: ["$isVisible", "$isAvailable", { $not: ["$isArchived"] }, { $ne: ["$managerInactive", true] }] }, 1, 0],
+              },
+            },
+            hidden: { $sum: { $cond: [{ $and: [{ $not: ["$isVisible"] }, { $not: ["$isArchived"] }] }, 1, 0] } },
+            featured: { $sum: { $cond: [{ $and: ["$isFeatured", { $not: ["$isArchived"] }] }, 1, 0] } },
+            archived: { $sum: { $cond: ["$isArchived", 1, 0] } },
+            averagePrice: { $avg: { $cond: ["$isArchived", null, "$pricePerPerson"] } },
+          },
+        },
+      ])
+      .toArray(),
+    (await collection("categories")).countDocuments(),
+    (await collection("bookings"))
+      .aggregate([
+        {
+          $facet: {
+            byStatus: [{ $group: { _id: "$status", count: { $sum: 1 } } }],
+            byEventType: [{ $match: live }, { $group: { _id: "$eventType", count: { $sum: 1 } } }],
+            monthly: [
+              { $match: { createdAt: { $gte: since } } },
+              {
+                $group: {
+                  _id: monthKey("$createdAt"),
+                  bookings: { $sum: 1 },
+                  guests: { $sum: "$guestCount" },
+                  value: { $sum: { $cond: [{ $in: ["$status", ["Rejected", "Cancelled"]] }, 0, "$totalAmount"] } },
+                },
+              },
+            ],
+            awaiting: [
+              { $match: { status: "Completed", paymentStatus: { $ne: "Paid" } } },
+              { $sort: { completedAt: 1 } },
+              {
+                $group: {
+                  _id: null,
+                  count: { $sum: 1 },
+                  amount: { $sum: "$totalAmount" },
+                  bookings: {
+                    $push: {
+                      _id: "$_id",
+                      customerName: "$customerName",
+                      packageName: "$packageSnapshot.name",
+                      businessName: "$packageSnapshot.businessName",
+                      totalAmount: "$totalAmount",
+                      eventDate: "$eventDate",
+                      completedAt: "$completedAt",
+                    },
+                  },
+                },
+              },
+              { $set: { bookings: { $slice: ["$bookings", 5] } } },
+            ],
+            topPackages: [
+              { $match: live },
+              {
+                $group: {
+                  _id: "$packageId",
+                  name: { $last: "$packageSnapshot.name" },
+                  businessName: { $last: "$packageSnapshot.businessName" },
+                  bookings: { $sum: 1 },
+                  guests: { $sum: "$guestCount" },
+                  revenue: { $sum: { $cond: [{ $eq: ["$paymentStatus", "Paid"] }, "$paidAmount", 0] } },
+                },
+              },
+              { $sort: { bookings: -1, revenue: -1 } },
+              { $limit: 5 },
+              { $lookup: { from: "packages", localField: "_id", foreignField: "_id", pipeline: [{ $project: { rating: 1, image: 1 } }], as: "pkg" } },
+              { $set: { rating: { $first: "$pkg.rating" }, image: { $first: "$pkg.image" }, packageId: "$_id" } },
+              { $project: { pkg: 0, _id: 0 } },
+            ],
+            byCategory: [
+              { $match: live },
+              {
+                $group: {
+                  _id: "$packageSnapshot.categoryName",
+                  bookings: { $sum: 1 },
+                  revenue: { $sum: { $cond: [{ $eq: ["$paymentStatus", "Paid"] }, "$paidAmount", 0] } },
+                },
+              },
+              { $sort: { bookings: -1 } },
+              { $project: { _id: 0, name: "$_id", bookings: 1, revenue: 1 } },
+            ],
+            byManager: [
+              {
+                $group: {
+                  _id: "$managerId",
+                  bookings: { $sum: 1 },
+                  completed: { $sum: { $cond: [{ $eq: ["$status", "Completed"] }, 1, 0] } },
+                  pending: { $sum: { $cond: [{ $eq: ["$status", "Pending"] }, 1, 0] } },
+                  revenue: { $sum: { $cond: [{ $eq: ["$paymentStatus", "Paid"] }, "$paidAmount", 0] } },
+                },
+              },
+              { $sort: { revenue: -1, bookings: -1 } },
+              {
+                $lookup: {
+                  from: "user",
+                  localField: "_id",
+                  foreignField: "_id",
+                  pipeline: [{ $project: { name: 1, businessName: 1, isActive: 1 } }],
+                  as: "manager",
+                },
+              },
+              {
+                $lookup: {
+                  from: "reviews",
+                  localField: "_id",
+                  foreignField: "managerId",
+                  pipeline: [{ $match: { isVisible: true } }, { $group: { _id: null, average: { $avg: "$rating" }, count: { $sum: 1 } } }],
+                  as: "rating",
+                },
+              },
+              {
+                $project: {
+                  _id: 0,
+                  managerId: "$_id",
+                  name: { $first: "$manager.name" },
+                  businessName: { $first: "$manager.businessName" },
+                  isActive: { $ne: [{ $first: "$manager.isActive" }, false] },
+                  bookings: 1,
+                  completed: 1,
+                  pending: 1,
+                  revenue: 1,
+                  rating: { $round: [{ $ifNull: [{ $first: "$rating.average" }, 0] }, 1] },
+                  reviews: { $ifNull: [{ $first: "$rating.count" }, 0] },
+                },
+              },
+            ],
+            recent: [
+              { $sort: { createdAt: -1 } },
+              { $limit: 6 },
+              {
+                $project: {
+                  customerName: 1,
+                  packageSnapshot: { name: 1, businessName: 1 },
+                  eventDate: 1,
+                  guestCount: 1,
+                  totalAmount: 1,
+                  status: 1,
+                  paymentStatus: 1,
+                  createdAt: 1,
+                },
+              },
+            ],
+          },
+        },
+      ])
+      .toArray(),
+    (await collection("payments"))
+      .aggregate([
+        {
+          $facet: {
+            byStatus: [{ $group: { _id: "$status", count: { $sum: 1 }, amount: { $sum: "$amount" } } }],
+            monthly: [
+              { $match: { status: "Paid", paidAt: { $gte: since } } },
+              { $group: { _id: monthKey("$paidAt"), revenue: { $sum: "$amount" }, transactions: { $sum: 1 } } },
+            ],
+          },
+        },
+      ])
+      .toArray(),
+  ])
+
+  const byRole = countsBy(users!.byRole, ROLES)
+  const byStatus = countsBy(bookings!.byStatus, BOOKING_STATUSES)
+  const paymentRows = payments!.byStatus as Document[]
+  const transactions = countsBy(paymentRows, TRANSACTION_STATUSES)
+  const paid = paymentRows.find((row) => row._id === "Paid")
+  const refunded = paymentRows.find((row) => row._id === "Refunded")
+  const awaiting = bookings!.awaiting[0]
+
+  res.json({
+    totals: {
+      users: Object.values(byRole).reduce((sum, n) => sum + n, 0),
+      customers: byRole.Customer!,
+      managers: byRole["Catering Manager"]!,
+      admins: byRole.Admin!,
+      inactiveUsers: users!.inactive[0]?.count ?? 0,
+      packages: packages?.total ?? 0,
+      categories: categoryCount,
+      bookings: Object.values(byStatus).reduce((sum, n) => sum + n, 0),
+      completedEvents: byStatus.Completed!,
+      revenue: paid?.amount ?? 0,
+      paidTransactions: paid?.count ?? 0,
+      averageOrder: paid?.count ? Math.round(paid.amount / paid.count) : 0,
+      refunded: refunded?.amount ?? 0,
+    },
+    packages: {
+      total: packages?.total ?? 0,
+      listed: packages?.listed ?? 0,
+      hidden: packages?.hidden ?? 0,
+      featured: packages?.featured ?? 0,
+      archived: packages?.archived ?? 0,
+      averagePrice: Math.round(packages?.averagePrice ?? 0),
+    },
+    awaitingPayment: { count: awaiting?.count ?? 0, amount: awaiting?.amount ?? 0, bookings: awaiting?.bookings ?? [] },
+    byRole,
+    byStatus,
+    byEventType: countsBy(bookings!.byEventType, EVENT_TYPES),
+    transactions,
+    monthlyRevenue: fillMonths(payments!.monthly, months, { revenue: 0, transactions: 0 }),
+    monthlyBookings: fillMonths(bookings!.monthly, months, { bookings: 0, guests: 0, value: 0 }),
+    monthlySignups: fillMonths(users!.monthly, months, { signups: 0, customers: 0 }),
+    topPackages: bookings!.topPackages,
+    byCategory: bookings!.byCategory,
+    byManager: bookings!.byManager,
+    recentBookings: bookings!.recent,
   })
 })

@@ -275,5 +275,19 @@ export async function seedHistory(db: Db, customers: Map<string, ObjectId>, fres
   }
   for (const id of touched) await refreshPackageRating(new ObjectId(id))
 
+  // Demo accounts "joined" a few weeks before their first booking, so the sign-up chart has history too.
+  const firstBookings = await bookings
+    .aggregate([
+      { $match: { seedKey: { $exists: true } } },
+      { $project: { users: ["$customerId", "$managerId"], createdAt: 1 } },
+      { $unwind: "$users" },
+      { $group: { _id: "$users", first: { $min: "$createdAt" } } },
+    ])
+    .toArray()
+  for (const { _id, first } of firstBookings) {
+    const joined = new Date(first.getTime() - (_id.equals(customers.get("farhan")) ? 12 : 25) * DAY)
+    await db.collection("user").updateOne({ _id, createdAt: { $gt: joined } }, { $set: { createdAt: joined } })
+  }
+
   console.log(`  history   ${added} demo bookings added, ${history.length - added} already there`)
 }
