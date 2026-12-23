@@ -9,26 +9,10 @@ import { escapeRegex } from "../utils/regex.js"
 import { parse } from "../utils/validate.js"
 import { cardProjection, withCategory } from "../services/packages.js"
 import { notify } from "../services/notifications.js"
+import { MANAGER, publicUserFields, setUserActive } from "../services/users.js"
 
 export const adminManagersRouter = Router()
 adminManagersRouter.use(verifyToken, verifyAdmin)
-
-const MANAGER = "Catering Manager"
-
-const publicUserFields = {
-  name: 1,
-  email: 1,
-  image: 1,
-  phone: 1,
-  role: 1,
-  isActive: 1,
-  businessName: 1,
-  businessDescription: 1,
-  businessPhone: 1,
-  businessAddress: 1,
-  businessImage: 1,
-  createdAt: 1,
-}
 
 const withManagerStats: Document[] = [
   {
@@ -143,15 +127,9 @@ adminManagersRouter.patch("/:id/status", async (req, res) => {
   const _id = toObjectId(req.params.id, "manager id")
   const { isActive } = parse(z.object({ isActive: z.boolean() }), req.body)
   const users = await collection("user")
-  const result = await users.updateOne({ _id, role: MANAGER }, { $set: { isActive, updatedAt: new Date() } })
-  if (!result.matchedCount) throw ApiError.notFound("Manager not found.")
-
-  const packages = await collection("packages")
-  await packages.updateMany({ managerId: _id }, { $set: { managerInactive: !isActive, updatedAt: new Date() } })
-  if (!isActive) {
-    // Ends their sessions; their API tokens also stop working because verifyToken checks isActive.
-    await (await collection("session")).deleteMany({ userId: _id })
-  }
+  const manager = await users.findOne({ _id, role: MANAGER }, { projection: { _id: 1 } })
+  if (!manager) throw ApiError.notFound("Manager not found.")
+  await setUserActive(_id, isActive)
 
   res.json({
     message: isActive
