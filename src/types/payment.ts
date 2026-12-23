@@ -5,7 +5,7 @@ export type TransactionStatus = (typeof TRANSACTION_STATUSES)[number]
 
 export interface Payment {
   _id: ObjectId
-  transactionId: string // ours, shown to users, e.g. CTL-20261223-8F3K2Q
+  transactionId: string // ours, shown to users, e.g. CTL-20261223-8F3K2Q1A
   bookingId: ObjectId
   customerId: ObjectId
   managerId: ObjectId
@@ -19,6 +19,7 @@ export interface Payment {
   stripeSessionId: string
   stripePaymentIntentId?: string
   failureReason?: string
+  refundedAt?: Date
   paidAt?: Date
   createdAt: Date
   updatedAt: Date
