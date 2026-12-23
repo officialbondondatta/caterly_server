@@ -178,6 +178,16 @@ bookingsRouter.get("/:id", async (req, res) => {
           as: "payments",
         },
       },
+      {
+        $lookup: {
+          from: "reviews",
+          localField: "_id",
+          foreignField: "bookingId",
+          pipeline: [{ $project: { rating: 1, comment: 1, createdAt: 1 } }],
+          as: "review",
+        },
+      },
+      { $set: { review: { $first: "$review" } } },
     ])
     .toArray()
 

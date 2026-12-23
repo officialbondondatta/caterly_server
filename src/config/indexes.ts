@@ -27,6 +27,12 @@ export async function ensureIndexes(db: Db) {
   await payments.createIndex({ customerId: 1, createdAt: -1 })
   await payments.createIndex({ managerId: 1, createdAt: -1 })
 
+  const reviews = db.collection("reviews")
+  await reviews.createIndex({ bookingId: 1 }, { unique: true })
+  await reviews.createIndex({ packageId: 1, isVisible: 1, createdAt: -1 })
+  await reviews.createIndex({ managerId: 1, createdAt: -1 })
+  await reviews.createIndex({ isVisible: 1, rating: -1, createdAt: -1 })
+
   const notifications = db.collection("notifications")
   await notifications.createIndex({ userId: 1, read: 1, createdAt: -1 })
   // Old notifications clean themselves up after 90 days.
