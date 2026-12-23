@@ -12,9 +12,9 @@ export const categoriesRouter = Router()
 export const CATEGORY_ICONS = ["heart", "briefcase", "cake", "trees", "users", "utensils", "star", "sparkles"] as const
 
 const categorySchema = z.object({
-  name: z.string().trim().min(3, "Name must be at least 3 characters.").max(60),
+  name: z.string({ error: "Enter a category name." }).trim().min(3, "Name must be at least 3 characters.").max(60),
   description: z
-    .string()
+    .string({ error: "Enter a description." })
     .trim()
     .min(10, "Description must be at least 10 characters.")
     .max(300, "Keep the description under 300 characters."),
