@@ -5,6 +5,7 @@ import { cloudinary, cloudinaryConfigured } from "../config/cloudinary.js"
 import { closeDb, getDb } from "../config/db.js"
 import { slugify } from "../utils/slug.js"
 import { catererSeeds, categorySeeds, packageSeeds, unsplash } from "./seed-data.js"
+import { demoCustomers, seedHistory } from "./seed-history.js"
 
 // Demo accounts share one password. Override it with SEED_DEMO_PASSWORD.
 const DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD || "CaterlyDemo#2026"
@@ -129,6 +130,20 @@ async function seedPackages(db: Db, categories: Map<string, ObjectId>, caterers:
   }
 }
 
+async function seedCustomers(db: Db) {
+  const ids = new Map<string, ObjectId>()
+  for (const { key, name, email, phone } of demoCustomers) {
+    const { id, created } = await ensureUser(db, name, email, DEMO_PASSWORD)
+    await db.collection("user").updateOne(
+      { _id: id },
+      { $set: { phone, role: "Customer", isActive: true, emailVerified: true, updatedAt: new Date() } }
+    )
+    ids.set(key, id)
+    console.log(`  customer  ${email}${created ? " (new)" : ""}`)
+  }
+  return ids
+}
+
 async function seedAdmin(db: Db) {
   const email = process.env.SEED_ADMIN_EMAIL
   const password = process.env.SEED_ADMIN_PASSWORD
@@ -153,8 +168,11 @@ async function main() {
   const categories = await seedCategories(db)
   const caterers = await seedCaterers(db)
   await seedPackages(db, categories, caterers)
+  const customers = await seedCustomers(db)
+  // --fresh-history rebuilds demo bookings so their dates line up with today again.
+  await seedHistory(db, customers, process.argv.includes("--fresh-history"))
   await seedAdmin(db)
-  console.log(`\nDemo caterer logins use the password: ${DEMO_PASSWORD}`)
+  console.log(`\nDemo caterer and customer logins use the password: ${DEMO_PASSWORD}`)
 }
 
 main()
