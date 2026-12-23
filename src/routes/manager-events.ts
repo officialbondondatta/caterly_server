@@ -7,6 +7,7 @@ import { ApiError } from "../utils/api-error.js"
 import { toObjectId } from "../utils/object-id.js"
 import { parse } from "../utils/validate.js"
 import type { BookingStatus } from "../types/booking.js"
+import { bdt, customerBookingLink, notify } from "../services/notifications.js"
 
 export const managerEventsRouter = Router()
 managerEventsRouter.use(verifyToken, verifyManager)
@@ -141,6 +142,20 @@ managerEventsRouter.patch("/:id/progress", async (req, res) => {
     { returnDocument: "after", projection: eventProjection }
   )
   if (!updated) throw ApiError.conflict("This event was just updated. Refresh and try again.")
+
+  const owner = await bookings.findOne({ _id }, { projection: { customerId: 1 } })
+  if (owner) {
+    const packageName = updated.packageSnapshot?.name ?? "your event"
+    const messages: Record<string, { title: string; message: string }> = {
+      Preparation: { title: "Your caterer is preparing", message: `Preparation has started for ${packageName}.` },
+      "In Progress": { title: "Catering in progress", message: `Service for ${packageName} is under way.` },
+      Completed: {
+        title: "Event completed. Payment is due",
+        message: `${packageName} is marked as completed. You can now pay ${bdt(updated.totalAmount)} from your booking page.`,
+      },
+    }
+    await notify(owner.customerId, { type: "event", ...messages[status], link: customerBookingLink(_id) })
+  }
 
   res.json({
     message:

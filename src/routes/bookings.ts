@@ -9,6 +9,7 @@ import { toObjectId } from "../utils/object-id.js"
 import { BOOKING_STATUSES } from "../types/booking.js"
 import { bookingQuoteSchema, bookingSchema } from "../validators/booking.js"
 import { priceBooking } from "../services/bookings.js"
+import { bdt, customerBookingLink, notify } from "../services/notifications.js"
 
 export const bookingsRouter = Router()
 bookingsRouter.use(verifyToken)
@@ -75,6 +76,18 @@ bookingsRouter.post("/", verifyCustomer, async (req, res) => {
 
   const { insertedId } = await bookings.insertOne(booking)
   await (await collection("packages")).updateOne({ _id: pkg._id }, { $inc: { bookingCount: 1 } })
+  await notify(pkg.managerId, {
+    type: "booking",
+    title: "New booking request",
+    message: `${req.user!.name} requested ${pkg.name} for ${data.guestCount} guests (${bdt(totalAmount)}).`,
+    link: "/dashboard/manager/bookings",
+  })
+  await notify(customerId, {
+    type: "booking",
+    title: "Booking request sent",
+    message: `Your quote for ${pkg.name}: ${data.guestCount} guests × ${bdt(pricePerPerson)} = ${bdt(totalAmount)}. We'll let you know when the caterer responds.`,
+    link: customerBookingLink(insertedId),
+  })
 
   res.status(201).json({
     message: "Booking request sent. The caterer will confirm or decline it soon.",
@@ -200,6 +213,15 @@ bookingsRouter.patch("/:id/cancel", verifyCustomer, async (req, res) => {
     throw ApiError.conflict(
       `This booking is ${existing.status.toLowerCase()} and can no longer be cancelled here. Contact the caterer.`
     )
+  }
+  const full = await bookings.findOne({ _id }, { projection: { managerId: 1, customerName: 1, "packageSnapshot.name": 1 } })
+  if (full) {
+    await notify(full.managerId, {
+      type: "booking",
+      title: "Booking request cancelled",
+      message: `${full.customerName} cancelled their request for ${full.packageSnapshot.name}.`,
+      link: "/dashboard/manager/bookings",
+    })
   }
   res.json({ message: "Booking cancelled.", booking: updated })
 })

@@ -13,6 +13,7 @@ import { bookingsRouter } from "./routes/bookings.js"
 import { managerBookingsRouter } from "./routes/manager-bookings.js"
 import { managerEventsRouter } from "./routes/manager-events.js"
 import { paymentsRouter } from "./routes/payments.js"
+import { notificationsRouter } from "./routes/notifications.js"
 import { errorHandler, notFound } from "./middleware/error-handler.js"
 
 export const app = express()
@@ -49,6 +50,7 @@ app.use("/api/bookings", bookingsRouter)
 app.use("/api/manager/bookings", managerBookingsRouter)
 app.use("/api/manager/events", managerEventsRouter)
 app.use("/api/payments", paymentsRouter)
+app.use("/api/notifications", notificationsRouter)
 
 app.use(notFound)
 app.use(errorHandler)

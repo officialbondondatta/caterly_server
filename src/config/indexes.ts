@@ -26,4 +26,9 @@ export async function ensureIndexes(db: Db) {
   )
   await payments.createIndex({ customerId: 1, createdAt: -1 })
   await payments.createIndex({ managerId: 1, createdAt: -1 })
+
+  const notifications = db.collection("notifications")
+  await notifications.createIndex({ userId: 1, read: 1, createdAt: -1 })
+  // Old notifications clean themselves up after 90 days.
+  await notifications.createIndex({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 })
 }

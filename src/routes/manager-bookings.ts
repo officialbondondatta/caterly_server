@@ -8,6 +8,7 @@ import { toObjectId } from "../utils/object-id.js"
 import { escapeRegex } from "../utils/regex.js"
 import { parse } from "../utils/validate.js"
 import { BOOKING_STATUSES } from "../types/booking.js"
+import { customerBookingLink, notify } from "../services/notifications.js"
 
 export const managerBookingsRouter = Router()
 managerBookingsRouter.use(verifyToken, verifyManager)
@@ -137,6 +138,20 @@ async function decide(
     { returnDocument: "after", projection: requestProjection }
   )
   if (!updated) throw ApiError.conflict("This request was just updated. Refresh and try again.")
+
+  const owner = await bookings.findOne({ _id }, { projection: { customerId: 1 } })
+  if (owner) {
+    const packageName = updated.packageSnapshot?.name ?? "your package"
+    await notify(owner.customerId, {
+      type: "booking",
+      title: next === "Confirmed" ? "Booking confirmed" : "Booking request declined",
+      message:
+        next === "Confirmed"
+          ? `Your booking for ${packageName} is confirmed. No payment is needed until after the event.`
+          : `Your request for ${packageName} was declined: ${note}`,
+      link: customerBookingLink(_id),
+    })
+  }
   return updated
 }
 

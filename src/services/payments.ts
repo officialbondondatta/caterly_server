@@ -3,6 +3,7 @@ import { MongoServerError, ObjectId, type Document, type WithId } from "mongodb"
 import { randomBytes } from "node:crypto"
 import { collection } from "../config/db.js"
 import { stripe } from "../config/stripe.js"
+import { bdt, customerBookingLink, notify } from "./notifications.js"
 
 type CheckoutSession = Stripe.Checkout.Session
 
@@ -115,6 +116,14 @@ export async function recordCheckout(session: CheckoutSession, booking: WithId<D
       failureReason: reason,
       ...(refunded && { refundedAt: now }),
     })
+    if (refunded) {
+      await notify(booking.customerId, {
+        type: "payment",
+        title: "Payment refunded",
+        message: `${problem}. We refunded ${bdt(booking.totalAmount)} to your card.`,
+        link: customerBookingLink(booking._id),
+      })
+    }
     return { status: payment.status, message: messageFor(payment.status, reason), payment: pick(payment) }
   }
 
@@ -144,6 +153,20 @@ export async function recordCheckout(session: CheckoutSession, booking: WithId<D
   }
 
   await markBookingPaid(payment)
+  await Promise.all([
+    notify(booking.customerId, {
+      type: "payment",
+      title: "Payment successful",
+      message: `You paid ${bdt(payment.amount)} for ${booking.packageSnapshot.name}. Transaction ${payment.transactionId}.`,
+      link: customerBookingLink(booking._id),
+    }),
+    notify(booking.managerId, {
+      type: "payment",
+      title: "Payment received",
+      message: `${booking.customerName} paid ${bdt(payment.amount)} for ${booking.packageSnapshot.name}.`,
+      link: "/dashboard/manager/payments",
+    }),
+  ])
   return { status: "Paid", message: messageFor("Paid"), payment: pick(payment) }
 }
 

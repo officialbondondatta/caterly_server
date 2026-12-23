@@ -8,6 +8,7 @@ import { toObjectId } from "../utils/object-id.js"
 import { escapeRegex } from "../utils/regex.js"
 import { parse } from "../utils/validate.js"
 import { cardProjection, withCategory } from "../services/packages.js"
+import { notify } from "../services/notifications.js"
 
 export const adminManagersRouter = Router()
 adminManagersRouter.use(verifyToken, verifyAdmin)
@@ -103,6 +104,12 @@ adminManagersRouter.post("/", async (req, res) => {
   if (user.role === "Admin") throw ApiError.badRequest("Admins cannot be turned into managers here.")
 
   await users.updateOne({ _id: user._id }, { $set: { role: MANAGER, isActive: true, updatedAt: new Date() } })
+  await notify(user._id, {
+    type: "account",
+    title: "You're now a catering manager",
+    message: "Your account can now create packages and receive bookings. Log out and back in to open the manager dashboard.",
+    link: "/dashboard/manager",
+  })
   res.status(201).json({ message: `${user.name} is now a catering manager.` })
 })
 
