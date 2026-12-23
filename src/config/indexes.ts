@@ -9,4 +9,10 @@ export async function ensureIndexes(db: Db) {
   await packages.createIndex({ categoryId: 1 })
   await packages.createIndex({ managerId: 1, createdAt: -1 })
   await packages.createIndex({ isFeatured: -1, bookingCount: -1 })
+
+  const bookings = db.collection("bookings")
+  await bookings.createIndex({ customerId: 1, createdAt: -1 })
+  await bookings.createIndex({ managerId: 1, status: 1, eventDate: 1 })
+  await bookings.createIndex({ packageId: 1 })
+  await bookings.createIndex({ status: 1, paymentStatus: 1 })
 }
