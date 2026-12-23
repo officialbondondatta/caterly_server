@@ -1,9 +1,12 @@
 import { Router } from "express"
-import { ObjectId } from "mongodb"
+import { ObjectId, type Document } from "mongodb"
+import { z } from "zod"
 import { collection } from "../config/db.js"
 import { verifyCustomer, verifyToken } from "../middleware/auth.js"
 import { ApiError } from "../utils/api-error.js"
 import { parse } from "../utils/validate.js"
+import { toObjectId } from "../utils/object-id.js"
+import { BOOKING_STATUSES } from "../types/booking.js"
 import { bookingQuoteSchema, bookingSchema } from "../validators/booking.js"
 import { priceBooking } from "../services/bookings.js"
 
@@ -77,4 +80,126 @@ bookingsRouter.post("/", verifyCustomer, async (req, res) => {
     message: "Booking request sent. The caterer will confirm or decline it soon.",
     booking: { _id: insertedId, ...booking },
   })
+})
+
+const summaryProjection = {
+  packageId: 1,
+  "packageSnapshot.name": 1,
+  "packageSnapshot.image": 1,
+  "packageSnapshot.businessName": 1,
+  "packageSnapshot.categoryName": 1,
+  eventType: 1,
+  eventDate: 1,
+  eventTime: 1,
+  location: 1,
+  guestCount: 1,
+  pricePerPerson: 1,
+  totalAmount: 1,
+  status: 1,
+  paymentStatus: 1,
+  createdAt: 1,
+  updatedAt: 1,
+}
+
+bookingsRouter.get("/my", verifyCustomer, async (req, res) => {
+  const q = parse(
+    z.object({
+      status: z.enum([...BOOKING_STATUSES, "Awaiting Payment"]).optional(),
+      page: z.coerce.number().int().min(1).default(1),
+      limit: z.coerce.number().int().min(1).max(50).default(10),
+    }),
+    req.query
+  )
+  const match: Document = { customerId: new ObjectId(req.user!.id) }
+  if (q.status === "Awaiting Payment") Object.assign(match, { status: "Completed", paymentStatus: { $ne: "Paid" } })
+  else if (q.status) match.status = q.status
+
+  const bookings = await collection("bookings")
+  const [items, total] = await Promise.all([
+    bookings
+      .find(match)
+      .sort({ createdAt: -1 })
+      .skip((q.page - 1) * q.limit)
+      .limit(q.limit)
+      .project(summaryProjection)
+      .toArray(),
+    bookings.countDocuments(match),
+  ])
+  res.json({ bookings: items, total, page: q.page, limit: q.limit, totalPages: Math.ceil(total / q.limit) })
+})
+
+// Visible to the customer who made it, the caterer it was sent to, and admins.
+bookingsRouter.get("/:id", async (req, res) => {
+  const _id = toObjectId(req.params.id, "booking id")
+  const userId = new ObjectId(req.user!.id)
+  const access: Document =
+    req.user!.role === "Admin"
+      ? {}
+      : req.user!.role === "Catering Manager"
+        ? { managerId: userId }
+        : { customerId: userId }
+
+  const bookings = await collection("bookings")
+  const [booking] = await bookings
+    .aggregate([
+      { $match: { _id, ...access } },
+      {
+        $lookup: {
+          from: "user",
+          localField: "managerId",
+          foreignField: "_id",
+          pipeline: [{ $project: { name: 1, businessName: 1, businessPhone: 1, businessAddress: 1, businessImage: 1 } }],
+          as: "manager",
+        },
+      },
+      { $set: { manager: { $first: "$manager" } } },
+      {
+        $lookup: {
+          from: "payments",
+          localField: "_id",
+          foreignField: "bookingId",
+          pipeline: [
+            { $sort: { createdAt: -1 } },
+            { $project: { transactionId: 1, amount: 1, currency: 1, method: 1, status: 1, paidAt: 1, createdAt: 1 } },
+          ],
+          as: "payments",
+        },
+      },
+    ])
+    .toArray()
+
+  // Same response whether it doesn't exist or belongs to someone else, so ids can't be probed.
+  if (!booking) throw ApiError.notFound("Booking not found.")
+  res.json({ booking })
+})
+
+bookingsRouter.patch("/:id/cancel", verifyCustomer, async (req, res) => {
+  const _id = toObjectId(req.params.id, "booking id")
+  const customerId = new ObjectId(req.user!.id)
+  const { reason } = parse(
+    z.object({ reason: z.string().trim().max(300, "Keep the reason under 300 characters.").optional() }),
+    req.body ?? {}
+  )
+
+  const bookings = await collection("bookings")
+  const now = new Date()
+  // The status check is part of the update, so a booking the caterer just accepted can't be cancelled.
+  const updated = await bookings.findOneAndUpdate(
+    { _id, customerId, status: "Pending" },
+    {
+      $set: { status: "Cancelled", cancelledAt: now, cancelReason: reason ?? "", updatedAt: now },
+      $push: { statusHistory: { status: "Cancelled", at: now, by: customerId, note: reason ?? "" } } as Document,
+    },
+    { returnDocument: "after", projection: summaryProjection }
+  )
+
+  if (!updated) {
+    const existing = await bookings.findOne({ _id, customerId }, { projection: { status: 1 } })
+    if (!existing) throw ApiError.notFound("Booking not found.")
+    if (existing.status === "Cancelled") throw ApiError.conflict("This booking is already cancelled.")
+    throw ApiError.conflict(
+      `This booking is ${existing.status.toLowerCase()} and can no longer be cancelled here. Contact the caterer.`
+    )
+  }
+  res.json({ message: "Booking cancelled.", booking: updated })
 })
