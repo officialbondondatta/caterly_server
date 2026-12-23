@@ -5,6 +5,7 @@ import { healthRouter } from "./routes/health.js"
 import { authRouter } from "./routes/auth.js"
 import { categoriesRouter } from "./routes/categories.js"
 import { uploadsRouter } from "./routes/uploads.js"
+import { packagesRouter } from "./routes/packages.js"
 import { errorHandler, notFound } from "./middleware/error-handler.js"
 
 export const app = express()
@@ -33,6 +34,7 @@ app.use("/api/health", healthRouter)
 app.use("/api/auth", authRouter)
 app.use("/api/categories", categoriesRouter)
 app.use("/api/uploads", uploadsRouter)
+app.use("/api/packages", packagesRouter)
 
 app.use(notFound)
 app.use(errorHandler)

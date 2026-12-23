@@ -45,6 +45,7 @@ export type CollectionName =
 
 export async function closeDb() {
   if (globalForMongo.mongoClient) {
+    await globalForMongo.indexesReady
     await (await globalForMongo.mongoClient).close()
     globalForMongo.mongoClient = undefined
     globalForMongo.indexesReady = undefined
