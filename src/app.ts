@@ -2,6 +2,7 @@ import express from "express"
 import cors from "cors"
 import { env } from "./config/env.js"
 import { healthRouter } from "./routes/health.js"
+import { errorHandler, notFound } from "./middleware/error-handler.js"
 
 export const app = express()
 
@@ -27,6 +28,5 @@ app.get("/", (_req, res) => {
 })
 app.use("/api/health", healthRouter)
 
-app.use((req, res) => {
-  res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` })
-})
+app.use(notFound)
+app.use(errorHandler)
