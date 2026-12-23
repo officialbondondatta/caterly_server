@@ -17,4 +17,8 @@ export const env = {
     return required("MONGODB_URI")
   },
   mongoDb: process.env.MONGODB_DB ?? "caterly",
+  // URL of the Next.js app running BetterAuth; tokens are issued and signed there.
+  get authUrl() {
+    return required("BETTER_AUTH_URL").replace(/\/$/, "")
+  },
 }

@@ -2,6 +2,7 @@ import express from "express"
 import cors from "cors"
 import { env } from "./config/env.js"
 import { healthRouter } from "./routes/health.js"
+import { authRouter } from "./routes/auth.js"
 import { errorHandler, notFound } from "./middleware/error-handler.js"
 
 export const app = express()
@@ -27,6 +28,7 @@ app.get("/", (_req, res) => {
   res.json({ message: "Caterly API is running." })
 })
 app.use("/api/health", healthRouter)
+app.use("/api/auth", authRouter)
 
 app.use(notFound)
 app.use(errorHandler)
