@@ -1,0 +1,32 @@
+import express from "express"
+import cors from "cors"
+import { env } from "./config/env.js"
+import { healthRouter } from "./routes/health.js"
+
+export const app = express()
+
+app.disable("x-powered-by")
+app.set("trust proxy", 1)
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Requests without an Origin header (curl, server-to-server, Stripe webhooks) are allowed.
+      if (!origin || env.clientUrls.includes(origin)) return callback(null, true)
+      callback(null, false)
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+)
+app.use(express.json({ limit: "1mb" }))
+
+app.get("/", (_req, res) => {
+  res.json({ message: "Caterly API is running." })
+})
+app.use("/api/health", healthRouter)
+
+app.use((req, res) => {
+  res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` })
+})
