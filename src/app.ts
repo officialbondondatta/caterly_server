@@ -3,6 +3,8 @@ import cors from "cors"
 import { env } from "./config/env.js"
 import { healthRouter } from "./routes/health.js"
 import { authRouter } from "./routes/auth.js"
+import { categoriesRouter } from "./routes/categories.js"
+import { uploadsRouter } from "./routes/uploads.js"
 import { errorHandler, notFound } from "./middleware/error-handler.js"
 
 export const app = express()
@@ -29,6 +31,8 @@ app.get("/", (_req, res) => {
 })
 app.use("/api/health", healthRouter)
 app.use("/api/auth", authRouter)
+app.use("/api/categories", categoriesRouter)
+app.use("/api/uploads", uploadsRouter)
 
 app.use(notFound)
 app.use(errorHandler)

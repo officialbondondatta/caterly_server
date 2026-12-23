@@ -1,8 +1,12 @@
 import { MongoClient, type Db } from "mongodb"
 import { env } from "./env.js"
+import { ensureIndexes } from "./indexes.js"
 
 // Cached on globalThis so warm serverless invocations reuse one connection pool.
-const globalForMongo = globalThis as unknown as { mongoClient?: Promise<MongoClient> }
+const globalForMongo = globalThis as unknown as {
+  mongoClient?: Promise<MongoClient>
+  indexesReady?: Promise<void>
+}
 
 function connect() {
   if (!globalForMongo.mongoClient) {
@@ -17,7 +21,12 @@ function connect() {
 
 export async function getDb(): Promise<Db> {
   const client = await connect()
-  return client.db(env.mongoDb)
+  const db = client.db(env.mongoDb)
+  globalForMongo.indexesReady ??= ensureIndexes(db).catch((error) => {
+    globalForMongo.indexesReady = undefined
+    console.error("Index setup failed", error)
+  })
+  return db
 }
 
 export async function collection(name: CollectionName) {
@@ -33,3 +42,11 @@ export type CollectionName =
   | "payments"
   | "notifications"
   | "reviews"
+
+export async function closeDb() {
+  if (globalForMongo.mongoClient) {
+    await (await globalForMongo.mongoClient).close()
+    globalForMongo.mongoClient = undefined
+    globalForMongo.indexesReady = undefined
+  }
+}
