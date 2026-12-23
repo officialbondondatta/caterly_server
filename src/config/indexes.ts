@@ -15,4 +15,19 @@ export async function ensureIndexes(db: Db) {
   await bookings.createIndex({ managerId: 1, status: 1, eventDate: 1 })
   await bookings.createIndex({ packageId: 1 })
   await bookings.createIndex({ status: 1, paymentStatus: 1 })
+
+  const payments = db.collection("payments")
+  await payments.createIndex({ transactionId: 1 }, { unique: true })
+  await payments.createIndex({ stripeSessionId: 1 }, { unique: true })
+  // At most one open checkout and at most one successful payment per booking.
+  await payments.createIndex(
+    { bookingId: 1 },
+    { unique: true, name: "one_pending_per_booking", partialFilterExpression: { status: "Pending" } }
+  )
+  await payments.createIndex(
+    { bookingId: 1 },
+    { unique: true, name: "one_paid_per_booking", partialFilterExpression: { status: "Paid" } }
+  )
+  await payments.createIndex({ customerId: 1, createdAt: -1 })
+  await payments.createIndex({ managerId: 1, createdAt: -1 })
 }
