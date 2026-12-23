@@ -11,6 +11,7 @@ import { adminPackagesRouter } from "./routes/admin-packages.js"
 import { adminManagersRouter } from "./routes/admin-managers.js"
 import { bookingsRouter } from "./routes/bookings.js"
 import { managerBookingsRouter } from "./routes/manager-bookings.js"
+import { managerEventsRouter } from "./routes/manager-events.js"
 import { errorHandler, notFound } from "./middleware/error-handler.js"
 
 export const app = express()
@@ -45,6 +46,7 @@ app.use("/api/admin/packages", adminPackagesRouter)
 app.use("/api/admin/managers", adminManagersRouter)
 app.use("/api/bookings", bookingsRouter)
 app.use("/api/manager/bookings", managerBookingsRouter)
+app.use("/api/manager/events", managerEventsRouter)
 
 app.use(notFound)
 app.use(errorHandler)
