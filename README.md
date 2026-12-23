@@ -41,7 +41,7 @@ npm run seed           # categories, demo caterers, packages, customers and book
 npm run dev
 ```
 
-The API runs on http://localhost:5000. Check it at http://localhost:5000/api/health.
+The API runs on http://localhost:5050. Check it at http://localhost:5050/api/health.
 
 Login needs the Next.js client running too (http://localhost:3000), because it issues the tokens and serves the JWKS.
 
@@ -49,7 +49,7 @@ Login needs the Next.js client running too (http://localhost:3000), because it i
 
 | Name | Required | Description |
 | --- | --- | --- |
-| `PORT` | no | Local port, default 5000 |
+| `PORT` | no | Local port, default 5050 (macOS AirPlay uses 5000) |
 | `NODE_ENV` | no | `production` hides error details |
 | `CLIENT_URL` | yes | Allowed frontend origins, comma-separated |
 | `MONGODB_URI` | yes | MongoDB connection string |

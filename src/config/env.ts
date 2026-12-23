@@ -7,7 +7,7 @@ function required(name: string) {
 }
 
 export const env = {
-  port: Number(process.env.PORT ?? 5000),
+  port: Number(process.env.PORT ?? 5050),
   isProduction: process.env.NODE_ENV === "production",
   clientUrls: (process.env.CLIENT_URL ?? "http://localhost:3000")
     .split(",")
