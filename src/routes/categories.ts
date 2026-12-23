@@ -37,6 +37,8 @@ categoriesRouter.get("/", async (_req, res) => {
                 $expr: { $eq: ["$categoryId", "$$categoryId"] },
                 isVisible: true,
                 isArchived: { $ne: true },
+                isAvailable: true,
+                managerInactive: { $ne: true },
               },
             },
             { $count: "count" },

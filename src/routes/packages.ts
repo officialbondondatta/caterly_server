@@ -6,7 +6,7 @@ import { ApiError } from "../utils/api-error.js"
 import { toObjectId } from "../utils/object-id.js"
 import { escapeRegex } from "../utils/regex.js"
 import { parse } from "../utils/validate.js"
-import { cardProjection, publicPackageFilter, withCategory, withManager } from "../services/packages.js"
+import { cardProjection, listedFilter, publicPackageFilter, withCategory, withManager } from "../services/packages.js"
 
 export const packagesRouter = Router()
 
@@ -122,10 +122,10 @@ packagesRouter.get("/:id", async (req, res) => {
   const packages = await collection("packages")
   const [item] = await packages
     .aggregate([
-      { $match: { _id, isVisible: true, isArchived: false } },
+      { $match: { _id, ...listedFilter } },
       ...withCategory,
       ...withManager,
-      { $project: { categoryId: 0, isVisible: 0, isArchived: 0 } },
+      { $project: { categoryId: 0, isVisible: 0, isArchived: 0, managerInactive: 0 } },
     ])
     .toArray()
   if (!item) throw ApiError.notFound("This package is not available.")

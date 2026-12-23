@@ -6,7 +6,7 @@ import { ApiError } from "../utils/api-error.js"
 import { toObjectId } from "../utils/object-id.js"
 import { parse } from "../utils/validate.js"
 import { packageSchema, toMenuItems } from "../validators/package.js"
-import { cardProjection, withCategory } from "../services/packages.js"
+import { cardProjection, removePackage, withCategory } from "../services/packages.js"
 import { z } from "zod"
 
 export const managerPackagesRouter = Router()
@@ -108,22 +108,11 @@ managerPackagesRouter.patch("/:id/availability", async (req, res) => {
   })
 })
 
-// Packages with booking history are archived, not deleted, so past bookings still show their package.
 managerPackagesRouter.delete("/:id", async (req, res) => {
-  const filter = ownPackage(req)
-  const packages = await collection("packages")
-  const bookings = await collection("bookings")
-  const existing = await packages.findOne(filter, { projection: { _id: 1 } })
-  if (!existing) throw ApiError.notFound("Package not found.")
-
-  if (await bookings.countDocuments({ packageId: existing._id }, { limit: 1 })) {
-    await packages.updateOne(filter, {
-      $set: { isArchived: true, isAvailable: false, isFeatured: false, archivedAt: new Date(), updatedAt: new Date() },
-    })
-    res.json({ message: "Package removed. It stays in past booking records.", archived: true })
-    return
-  }
-
-  await packages.deleteOne(filter)
-  res.json({ message: "Package deleted.", archived: false })
+  const result = await removePackage(ownPackage(req))
+  if (!result) throw ApiError.notFound("Package not found.")
+  res.json({
+    message: result.archived ? "Package removed. It stays in past booking records." : "Package deleted.",
+    ...result,
+  })
 })

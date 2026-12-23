@@ -36,6 +36,7 @@ export async function collection(name: CollectionName) {
 // "user" is owned by BetterAuth in the Next.js app; this server reads and updates it.
 export type CollectionName =
   | "user"
+  | "session"
   | "categories"
   | "packages"
   | "bookings"

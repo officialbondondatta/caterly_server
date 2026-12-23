@@ -1,7 +1,12 @@
-import type { Document } from "mongodb"
+import type { Document, ObjectId } from "mongodb"
+import { collection } from "../config/db.js"
 
-// Shown to the public: visible, not archived, and open for bookings.
-export const publicPackageFilter = { isVisible: true, isArchived: false, isAvailable: true }
+// managerInactive is set on every package of a deactivated manager, so the admin's own
+// visibility choice (isVisible) is kept when the manager is reactivated.
+export const listedFilter = { isVisible: true, isArchived: false, managerInactive: { $ne: true } }
+
+// Shown in listings: listed and open for bookings.
+export const publicPackageFilter = { ...listedFilter, isAvailable: true }
 
 export const withCategory: Document[] = [
   {
@@ -59,4 +64,31 @@ export const cardProjection = {
   createdAt: 1,
   menuItemCount: { $size: { $ifNull: ["$menuItems", []] } },
   businessName: { $ifNull: ["$manager.businessName", "$manager.name"] },
+}
+
+// Packages with booking history are archived, not deleted, so past bookings still show their package.
+export async function removePackage(filter: Document & { _id: ObjectId }) {
+  const packages = await collection("packages")
+  const bookings = await collection("bookings")
+  const existing = await packages.findOne(filter, { projection: { _id: 1 } })
+  if (!existing) return null
+
+  if (await bookings.countDocuments({ packageId: existing._id }, { limit: 1 })) {
+    await packages.updateOne(
+      { _id: existing._id },
+      {
+        $set: {
+          isArchived: true,
+          isAvailable: false,
+          isFeatured: false,
+          archivedAt: new Date(),
+          updatedAt: new Date(),
+        },
+      }
+    )
+    return { archived: true }
+  }
+
+  await packages.deleteOne({ _id: existing._id })
+  return { archived: false }
 }
