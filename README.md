@@ -182,7 +182,7 @@ Errors return `{ "message": "...", "errors": { "field": "..." } }`, with status 
 
 ## Deploy on Vercel
 
-1. Import this repository in Vercel. Vercel detects Express from `src/index.ts`, which exports the app (it only calls `listen` outside Vercel).
+1. Import this repository in Vercel. Vercel detects Express and uses the default export of `src/app.ts`. No `vercel.json` is needed. Locally, `src/index.ts` starts the server with `listen`.
 2. Add the environment variables above. Set `NODE_ENV=production`, `CLIENT_URL` to the deployed client URL, and `BETTER_AUTH_URL` to the deployed client URL as well.
 3. In MongoDB Atlas, allow access from anywhere (`0.0.0.0/0`), since Vercel has no fixed IPs.
 4. Deploy, then open `/api/health`. It should report `"database": "ok"`.

@@ -66,3 +66,6 @@ app.use("/api/assistant", assistantRouter)
 
 app.use(notFound)
 app.use(errorHandler)
+
+// Vercel loads src/app as the entry and serves this default export.
+export default app
