@@ -17,6 +17,7 @@ import { notificationsRouter } from "./routes/notifications.js"
 import { reviewsRouter } from "./routes/reviews.js"
 import { profileRouter } from "./routes/profile.js"
 import { adminUsersRouter } from "./routes/admin-users.js"
+import { adminBookingsRouter } from "./routes/admin-bookings.js"
 import { statsRouter } from "./routes/stats.js"
 import { assistantRouter } from "./routes/assistant.js"
 import { errorHandler, notFound } from "./middleware/error-handler.js"
@@ -52,6 +53,7 @@ app.use("/api/manager/packages", managerPackagesRouter)
 app.use("/api/admin/packages", adminPackagesRouter)
 app.use("/api/admin/managers", adminManagersRouter)
 app.use("/api/admin/users", adminUsersRouter)
+app.use("/api/admin/bookings", adminBookingsRouter)
 app.use("/api/bookings", bookingsRouter)
 app.use("/api/manager/bookings", managerBookingsRouter)
 app.use("/api/manager/events", managerEventsRouter)

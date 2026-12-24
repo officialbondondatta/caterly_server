@@ -169,6 +169,8 @@ Errors return `{ "message": "...", "errors": { "field": "..." } }`, with status 
 | GET, POST | `/api/admin/managers` | Managers with stats, make an existing user a manager |
 | GET | `/api/admin/managers/:id` | Manager with packages and bookings |
 | PATCH | `/api/admin/managers/:id/status` | Activate or deactivate (hides their packages) |
+| GET | `/api/admin/bookings` | All bookings: `status`, `search`, `manager`, `sort`, `page` |
+| GET | `/api/admin/bookings/counts` | Booking counts per status |
 | GET | `/api/admin/packages` | All packages with filters |
 | GET, PATCH, DELETE | `/api/admin/packages/:id` | View, edit, remove |
 | PATCH | `/api/admin/packages/:id/visibility`, `/featured` | Show or hide, feature |
