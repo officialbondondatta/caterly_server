@@ -47,6 +47,9 @@ export interface Booking {
   status: BookingStatus
   paymentStatus: PaymentStatus
   statusHistory: { status: BookingStatus; at: Date; by: ObjectId; note?: string }[]
+  cancelReason?: string
+  // Unset when the customer cancelled their own request.
+  cancelledBy?: "Admin"
   createdAt: Date
   updatedAt: Date
 }
