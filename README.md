@@ -6,6 +6,11 @@ Repository: https://github.com/officialbondondatta/caterly_server
 
 The Next.js client (caterly_client) handles login with BetterAuth. This server verifies the JWT that BetterAuth issues and enforces every role, price and status rule on its own.
 
+## Live links
+
+- **API:** https://caterly-server-beta.vercel.app (health check at `/api/health`)
+- **Website:** https://caterly-bondon.vercel.app
+
 ## Stack
 
 - Node.js 20+, Express 5, TypeScript (ESM)
