@@ -33,6 +33,9 @@ const upcomingCard = {
   status: 1,
 }
 
+// Accepted by the caterer and not finished yet.
+const confirmedStatuses = ["Confirmed", "Preparation", "In Progress"] as const
+
 const awaitingPayment = { status: "Completed", paymentStatus: { $ne: "Paid" } }
 const upcomingStatuses = ["Pending", "Confirmed", "Preparation", "In Progress"]
 
@@ -69,6 +72,11 @@ statsRouter.get("/customer", verifyCustomer, async (req, res) => {
             { $limit: 5 },
             { $project: upcomingCard },
           ],
+          recent: [
+            { $sort: { createdAt: -1 } },
+            { $limit: 5 },
+            { $project: { ...upcomingCard, paymentStatus: 1, createdAt: 1 } },
+          ],
           toReview: [
             { $match: { status: "Completed", paymentStatus: "Paid" } },
             { $lookup: { from: "reviews", localField: "_id", foreignField: "bookingId", as: "review" } },
@@ -86,7 +94,9 @@ statsRouter.get("/customer", verifyCustomer, async (req, res) => {
   res.json({
     totals: {
       bookings: Object.values(byStatus).reduce((sum, n) => sum + n, 0),
-      upcoming: byStatus.Pending! + byStatus.Confirmed! + byStatus.Preparation! + byStatus["In Progress"]!,
+      upcoming: byStatus.Pending! + confirmedStatuses.reduce((sum, s) => sum + byStatus[s]!, 0),
+      pending: byStatus.Pending!,
+      confirmed: confirmedStatuses.reduce((sum, s) => sum + byStatus[s]!, 0),
       completed: byStatus.Completed!,
       spent: r.spent[0]?.total ?? 0,
       paidEvents: r.spent[0]?.count ?? 0,
@@ -97,6 +107,7 @@ statsRouter.get("/customer", verifyCustomer, async (req, res) => {
     byEventType: countsBy(r.byEventType, EVENT_TYPES),
     monthlySpending: fillMonths(r.monthly, months, { spent: 0, events: 0 }),
     upcoming: r.upcoming,
+    recent: r.recent,
     toReview: r.toReview,
   })
 })
@@ -205,6 +216,7 @@ statsRouter.get("/manager", verifyManager, async (req, res) => {
     totals: {
       bookings: Object.values(byStatus).reduce((sum, n) => sum + n, 0),
       pendingRequests: byStatus.Pending!,
+      confirmedBookings: confirmedStatuses.reduce((sum, s) => sum + byStatus[s]!, 0),
       upcomingEvents: r.upcomingCount[0]?.count ?? 0,
       ongoingEvents: byStatus["In Progress"]!,
       completedEvents: byStatus.Completed!,
