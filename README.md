@@ -21,6 +21,22 @@ The Next.js client (caterly_client) handles login with BetterAuth. This server v
 - Cloudinary for signed image uploads
 - Google Gemini for Caterly Assistant
 
+## npm packages
+
+| Package | Used for |
+| --- | --- |
+| `express` | REST API |
+| `mongodb` | Database driver and aggregation pipelines |
+| `jose` | Verifying BetterAuth JWTs against the client's JWKS |
+| `zod` | Request validation |
+| `cors` | Allowing requests from the client's origin |
+| `dotenv` | Loading environment variables |
+| `stripe` | Verifying Checkout sessions and refunds |
+| `cloudinary` | Signing image uploads |
+| `@google/genai` | Caterly Assistant (Gemini) |
+| `tsx`, `typescript` and `@types/*` | Running and type checking TypeScript (dev) |
+| `better-auth`, `@better-auth/mongo-adapter` | Used by the seed script to create demo accounts (dev) |
+
 ## Features
 
 - **JWT verification on every private route.** Tokens are checked against `BETTER_AUTH_URL/api/auth/jwks` (issuer and audience included). Role and active status are reloaded from the database on every request, so a role change or deactivation applies at once.
@@ -174,8 +190,10 @@ Errors return `{ "message": "...", "errors": { "field": "..." } }`, with status 
 | GET, POST | `/api/admin/managers` | Managers with stats, make an existing user a manager |
 | GET | `/api/admin/managers/:id` | Manager with packages and bookings |
 | PATCH | `/api/admin/managers/:id/status` | Activate or deactivate (hides their packages) |
-| GET | `/api/admin/bookings` | All bookings: `status`, `search`, `manager`, `sort`, `page` |
+| GET | `/api/admin/bookings` | All bookings: `status`, `search`, `manager`, `payment`, `from`, `to` (event date, YYYY-MM-DD), `sort`, `page` |
 | GET | `/api/admin/bookings/counts` | Booking counts per status |
+| GET | `/api/admin/bookings/managers` | Caterers that have bookings, for the caterer filter |
+| PATCH | `/api/admin/bookings/:id/cancel` | Cancel a reported or fraudulent booking. Needs a `reason`; paid bookings are refused. Notifies the customer and caterer |
 | GET | `/api/admin/packages` | All packages with filters |
 | GET, PATCH, DELETE | `/api/admin/packages/:id` | View, edit, remove |
 | PATCH | `/api/admin/packages/:id/visibility`, `/featured` | Show or hide, feature |
