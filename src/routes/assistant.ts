@@ -8,7 +8,7 @@ import { optionalAuth } from "../middleware/auth.js"
 import { ApiError } from "../utils/api-error.js"
 import { parse } from "../utils/validate.js"
 import { cardProjection, withCategory, withManager } from "../services/packages.js"
-import { catalogContext, customerContext, systemPrompt } from "../services/assistant.js"
+import { budgetCheck, catalogContext, customerContext, readGuestsAndBudget, systemPrompt } from "../services/assistant.js"
 
 export const assistantRouter = Router()
 
@@ -60,6 +60,9 @@ assistantRouter.post("/chat", optionalAuth, async (req, res) => {
       ? { name: req.user.name, bookings: await customerContext(new ObjectId(req.user.id)) }
       : undefined
 
+  const { guests, budget } = readGuestsAndBudget(messages.filter((m) => m.role === "user").map((m) => m.content))
+  const priceCheck = budgetCheck(catalog.rows, guests, budget)
+
   // Only the last 12 turns are sent, which keeps requests small.
   const contents = messages.slice(-12).map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }))
 
@@ -68,7 +71,7 @@ assistantRouter.post("/chat", optionalAuth, async (req, res) => {
       model,
       contents,
       config: {
-        systemInstruction: systemPrompt(catalog.text, customer),
+        systemInstruction: systemPrompt(catalog.text, customer, priceCheck),
         temperature: 0.4,
         maxOutputTokens: 1024,
         responseMimeType: "application/json",
@@ -89,7 +92,7 @@ assistantRouter.post("/chat", optionalAuth, async (req, res) => {
     try {
       const response = await ask(model)
       const parsed = JSON.parse(response.text ?? "{}") as { reply?: string; packageIds?: string[] }
-    reply = parsed.reply?.trim() ?? ""
+      reply = parsed.reply?.trim() ?? ""
       packageIds = (parsed.packageIds ?? []).filter((id) => catalog.ids.has(id)).slice(0, 3)
       if (reply) break
     } catch (error) {
